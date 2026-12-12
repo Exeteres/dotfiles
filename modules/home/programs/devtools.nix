@@ -21,6 +21,7 @@ in {
   ];
 
   programs.opencode.enable = true;
+  xdg.configFile."opencode/AGENTS.md".source = ./opencode-instructions.md;
   programs.vscode.enable = true;
 
   programs.git = {
