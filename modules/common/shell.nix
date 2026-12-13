@@ -3,6 +3,7 @@
   environment.systemPackages = with pkgs; [
     vim
     git
+    python3
     htop
     age
     sops

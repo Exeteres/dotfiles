@@ -12,7 +12,9 @@
 - Preserve existing staged and unstaged work. Do not stage or commit unless
   asked; the installed pre-commit hook stages encrypted private modules.
 - Do not deploy, switch configurations, modify disks/bootloaders, or reboot
-  without explicit authorization.
+  without explicit authorization. The owner has granted standing authorization
+  to deploy requested Workshop fixes and switch Rebecca to apply them without
+  asking again. This does not authorize unrelated changes or reboots.
 - Use `path:.` in Nix flake commands; Git-backed sources omit ignored private
   modules. Validate with `nix flake check path:. --no-build` and
   `git diff --check`; format Nix with Alejandra.

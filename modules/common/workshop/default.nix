@@ -5,19 +5,35 @@
   ...
 }: let
   cfg = config.exeteres.workshop;
-  helper = pkgs.writeShellApplication {
-    name = "workshop";
-    runtimeInputs = [pkgs.python3 pkgs.openssh pkgs.rsync pkgs.git pkgs.yandex-cloud];
-    text = ''
-      exec python3 ${./skill}/scripts/workshop.py "$@"
-    '';
-  };
+  settings = pkgs.writeText "workshop-settings.json" (builtins.toJSON cfg.controller);
+  plugin = pkgs.runCommand "opencode-workshop-plugin" {} ''
+    mkdir -p "$out/runtime"
+    substitute ${./plugin/index.ts} "$out/index.ts" \
+      --replace-fail @config@ ${settings} \
+      --replace-fail @adb@ ${lib.getExe' pkgs.android-tools "adb"} \
+      --replace-fail @runner@ "$out/workshop-runner"
+    substitute ${./plugin/runner.ts} "$out/runner.ts" \
+      --replace-fail @config@ ${settings} \
+      --replace-fail @adb@ ${lib.getExe' pkgs.android-tools "adb"}
+    printf '#!%s\nexec %s "%s/runner.ts" "$@"\n' ${pkgs.runtimeShell} ${lib.getExe pkgs.bun} "$out" > "$out/workshop-runner"
+    chmod +x "$out/workshop-runner"
+    for module in ${./plugin/runtime}/*.ts; do
+      case "$module" in
+        *.test.ts) continue ;;
+      esac
+      cp "$module" "$out/runtime/"
+    done
+    cp ${./plugin/guidance.md} "$out/guidance.md"
+    cat > "$out/package.json" <<'EOF'
+    {"name":"opencode-workshop","type":"module","exports":{".":"./index.ts"}}
+    EOF
+  '';
 in {
   options.exeteres.workshop = {
-    enable = lib.mkEnableOption "the local OpenCode Workshop skill and SSH helpers";
+    enable = lib.mkEnableOption "the Workshop OpenCode V2 plugin";
     user = lib.mkOption {
       type = lib.types.str;
-      description = "Local user receiving the skill and helper command.";
+      description = "Local Workshop operator.";
     };
     controller = lib.mkOption {
       type = lib.types.submodule {
@@ -28,10 +44,11 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
-    home-manager.users.${cfg.user} = {
-      home.packages = [helper];
-      xdg.configFile."opencode/skills/workshop".source = ./skill;
-      xdg.configFile."workshop/config.json".text = builtins.toJSON cfg.controller;
+    environment.systemPackages = [pkgs.yandex-cloud pkgs.git pkgs.openssh pkgs.rsync pkgs.scrcpy pkgs.util-linux pkgs.coreutils];
+    environment.etc."opencode/workshop-plugin".source = plugin;
+    environment.etc."opencode/opencode.json".text = builtins.toJSON {
+      "$schema" = "https://opencode.ai/config.json";
+      plugins = ["${plugin}"];
     };
   };
 }
