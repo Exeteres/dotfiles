@@ -129,8 +129,9 @@ export class Controller {
   }
 }
 
-export function owned(resource: Data, session: unknown, id?: string) {
-  if (resource.sessionId !== session || (id !== undefined && resource.id !== id)) {
+// The controller authorizes ownership against the authenticated principal.
+export function resourceIdentity(resource: Data, id?: string) {
+  if (typeof resource.id !== "string" || !/^[a-f0-9]{32}$/.test(resource.id) || (id !== undefined && resource.id !== id)) {
     throw new Error("Workshop returned an unexpected resource identity")
   }
   return resource

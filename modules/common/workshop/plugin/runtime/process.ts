@@ -29,6 +29,7 @@ export async function stop(proc: ReturnType<typeof start>) {
 export async function capture(argv: string[], options: {
   signal?: AbortSignal; timeout: number; input?: string | Buffer; limit?: number;
   env?: NodeJS.ProcessEnv; allowFailure?: boolean; discard?: boolean; stderrLimit?: number;
+  onDiagnostic?: (chunk: Buffer) => void;
 }) {
   const { signal, timeout, input, limit = 1024 * 1024, env, allowFailure, discard, stderrLimit = 0 } = options
   signal?.throwIfAborted()
@@ -37,6 +38,7 @@ export async function capture(argv: string[], options: {
   const proc = start(argv, { env, stdio: [input === undefined ? "ignore" : "pipe", discard ? "ignore" : "pipe", stderrLimit ? "pipe" : "ignore"] })
   proc.child.stderr?.on("data", (chunk: Buffer) => {
     diagnosticSize += chunk.copy(diagnostic, diagnosticSize, 0, Math.min(chunk.length, stderrLimit - diagnosticSize))
+    options.onDiagnostic?.(chunk)
   })
   const chunks: Buffer[] = []
   let size = 0

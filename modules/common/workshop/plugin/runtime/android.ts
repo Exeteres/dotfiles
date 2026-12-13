@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto"
 import { mkdtemp, open, type FileHandle } from "node:fs/promises"
 import { join } from "node:path"
 import { performance } from "node:perf_hooks"
-import { AdapterError, Controller, object, owned, segment, text, type Config, type Data } from "./api.ts"
-import { outputLimit, positive, renew, strings, terminal } from "./build.ts"
+import { AdapterError, Controller, object, resourceIdentity, segment, text, type Config, type Data } from "./api.ts"
+import { buildTimings, outputLimit, positive, renew, strings, terminal } from "./build.ts"
 import { previewStderr } from "./preview-errors.ts"
 import { capture, ConnectionError, delay, running, start, stop, TimeoutError } from "./process.ts"
 import { exists, remove, stateDirectory } from "./source.ts"
-import { connect, type Connection } from "./ssh.ts"
+import { connect, shellJoin, type Connection } from "./ssh.ts"
 
 const budget = 32 * 1024 * 1024
 const deviceCommands = new Set(["shell", "exec-out", "logcat", "install", "install-multiple", "uninstall", "push", "pull", "get-state", "get-serialno", "dumpsys"])
@@ -76,14 +76,14 @@ async function withAdb<T>(connection: Connection, adb: string, use: (env: NodeJS
   } finally { await remove(directory) }
 }
 
-type AdbUse = (env: NodeJS.ProcessEnv, directory: string, connection: Connection, heartbeat: () => Promise<void>) => Promise<Data | undefined>
+type AdbUse = (env: NodeJS.ProcessEnv, directory: string, connection: Connection, heartbeat: () => Promise<void>, lease: Data) => Promise<Data | undefined>
 
 export function adbPool(lifetime?: AbortSignal) {
   type Entry = { stop: AbortController; ready: Promise<Parameters<AdbUse>>; users: number; timer?: ReturnType<typeof setTimeout> }
   const entries = new Map<string, Entry>()
   lifetime?.addEventListener("abort", () => { for (const entry of entries.values()) entry.stop.abort() }, { once: true })
   return async (config: Config, job: Data, adb: string, signal: AbortSignal, stage: (value: string) => void) => {
-    const key = JSON.stringify([job.sessionId, job.device, job.screen ?? null])
+    const key = JSON.stringify([config.functionId, config.organizationId, config.login, job.device, job.screen ?? null])
     let entry = entries.get(key)
     if (!entry) {
       const stop = new AbortController(), ready = Promise.withResolvers<Parameters<AdbUse>>()
@@ -135,20 +135,21 @@ export function adbPool(lifetime?: AbortSignal) {
 export async function android(api: Controller, config: Config, job: Data, preview: boolean, signal: AbortSignal, adb: string, pool?: ReturnType<typeof adbPool>) {
   if (preview) return runAndroid(api, config, job, true, signal, adb)
   const timeout = positive(job.timeoutSeconds ?? 60) * 1000
+  if (timeout > 300_000) throw new Error("ADB timeout must be between 1 and 300 seconds")
   if (pool) {
     if (!deviceCommands.has(strings(job.args)[0])) throw new Error("Expected a device-scoped ADB subcommand")
-    return withAdbDeadline(timeout, signal, (deadlineSignal, stage) => pool(config, job, adb, deadlineSignal, stage))
+    return withAdbDeadline(300_000, signal, (deadlineSignal, stage) => pool(config, job, adb, deadlineSignal, stage), timeout)
   }
-  return withAdbDeadline(timeout, signal, (deadlineSignal, stage) =>
-    runAndroid(new Controller(config.functionId, deadlineSignal), config, job, false, deadlineSignal, adb, stage))
+  return withAdbDeadline(300_000, signal, (deadlineSignal, stage) =>
+    runAndroid(new Controller(config.functionId, deadlineSignal), config, job, false, deadlineSignal, adb, stage), timeout)
 }
 
-export async function withAdbDeadline(timeout: number, caller: AbortSignal, run: (signal: AbortSignal, stage: (value: string) => void) => Promise<Data>) {
+export async function withAdbDeadline(timeout: number, caller: AbortSignal, run: (signal: AbortSignal, stage: (value: string) => void) => Promise<Data>, executionTimeout?: number) {
   caller.throwIfAborted()
   const controller = new AbortController()
   const signal = AbortSignal.any([caller, controller.signal])
   let stage = "creating the Android lease"
-  const deadline = performance.now() + timeout
+  let deadline = performance.now() + timeout
   let timer: ReturnType<typeof setTimeout> | undefined
   const arm = () => {
     const remaining = deadline - performance.now()
@@ -166,11 +167,57 @@ export async function withAdbDeadline(timeout: number, caller: AbortSignal, run:
   arm()
   try {
     // The losing operation still owns its finally block, including a late lease response.
-    return await Promise.race([stopWaiting, run(signal, (value) => { stage = value })])
+    return await Promise.race([stopWaiting, run(signal, (value) => {
+      stage = value
+      if (value === "running the ADB command" && executionTimeout !== undefined && !signal.aborted) {
+        deadline = performance.now() + executionTimeout
+        executionTimeout = undefined
+        clearTimeout(timer)
+        arm()
+      }
+    })])
   } finally {
     clearTimeout(timer)
     signal.removeEventListener("abort", onAbort)
   }
+}
+
+export async function androidInstall(api: Controller, config: Config, job: Data, signal: AbortSignal, adb: string, progress?: (status: string) => void) {
+  const ref = object(job.artifactRef), taskId = text(ref.taskId), path = text(ref.path), digest = text(job.sha256)
+  if (!/^[a-f0-9]{32}$/.test(taskId) || !/^[a-f0-9]{64}$/.test(digest) || !path.endsWith(".apk") || path.includes("\0") || path.split("/").some(part => ["", ".", ".."].includes(part))) {
+    throw new Error("Expected task ID, workspace-relative APK path, and SHA-256")
+  }
+  const seconds = positive(job.timeoutSeconds ?? 300)
+  if (seconds > 300) throw new Error("Installation timeout must not exceed 300 seconds")
+  const task = resourceIdentity(await api.call("GET", `/tasks/${taskId}`), taskId)
+  if (task.state !== "succeeded") throw new Error("APK source task has not succeeded")
+  const helper = "/usr/local/lib/workshop/android-install.py"
+  progress?.("checking APK readability before requesting an Android lease")
+  await connect(config, object(task.ssh), signal, async connection => {
+    const checked = await connection.shell(shellJoin([helper, "--check", taskId, path]), undefined, 15, signal)
+    if (checked.exitCode !== 0) throw new Error(`Could not check APK ${path}: ${checked.stderr}`)
+    const result = object(JSON.parse(checked.stdout))
+    if (result.exitCode !== 0) throw new Error(`APK ${path}: ${result.stderr}`)
+  })
+  return withAdbDeadline(300_000, signal, (setup, stage) =>
+    runAndroid(new Controller(config.functionId, setup), config, { ...job, args: ["get-state"] }, false, setup, adb, stage,
+      async (_env, _dir, connection, _renew, lease) => {
+        if (object(task.ssh).generation !== object(lease.ssh).generation) throw new Error("APK workspace belongs to a different worker generation")
+        const host = text(object(lease.adbTarget).privateHost)
+        stage("running the ADB command")
+        let pending = ""
+        const result = await connection.shell(shellJoin([helper, taskId, path, digest, host, String(seconds)]), undefined, seconds + 10, setup, chunk => {
+          const lines = (pending + chunk.toString()).split("\n")
+          pending = (lines.pop() ?? "").slice(-128)
+          for (const line of lines) {
+            const phase = /^workshop-apk:(verify|connect|transfer|install)$/.exec(line)?.[1]
+            if (phase) progress?.(phase)
+          }
+        })
+        if (result.exitCode !== 0) return { ...result, phase: "worker-install" }
+        const installed = object(JSON.parse(result.stdout))
+        return { ...installed, taskId, phaseAt: task.phaseAt, timingsMs: { ...buildTimings(task), ...object(installed.timingsMs ?? {}) } }
+      }), (seconds + 15) * 1000)
 }
 
 async function runAndroid(api: Controller, config: Config, job: Data, preview: boolean, signal: AbortSignal, adb: string, stage = (_value: string) => {}, serve?: AdbUse) {
@@ -186,7 +233,7 @@ async function runAndroid(api: Controller, config: Config, job: Data, preview: b
   if (!preview && !deviceCommands.has(args[0])) throw new Error("Expected a device-scoped ADB subcommand (not server, transport, or forwarding management)")
   // Let lease creation finish if the tool is cancelled after submission so finally can release it.
   signal.throwIfAborted()
-  let lease = owned(await new Controller(config.functionId).call("POST", `/android/${segment(name)}/leases`, { key: job.key, body }), job.sessionId)
+  let lease = resourceIdentity(await new Controller(config.functionId).call("POST", `/android/${segment(name)}/leases`, { key: job.key, body }))
   const leaseId = text(lease.id), route = `/android/leases/${segment(leaseId)}`
   try {
     let deadline = performance.now() + 600_000
@@ -203,7 +250,7 @@ async function runAndroid(api: Controller, config: Config, job: Data, preview: b
             await renew(api, connection, leaseId, generation, signal)
             started = !!serve
             const heartbeat = async () => renew(api, connection, leaseId, generation, signal)
-            return serve ? await serve(env, directory, connection, heartbeat)
+            return serve ? await serve(env, directory, connection, heartbeat, lease)
               : await runAdbCommand(env, directory, connection, adb, args, name, preview, signal, heartbeat, stage, () => { started = true })
           }, () => stage("waiting for the leased ADB device")), object(lease.adbTarget))
           if (result) return result
@@ -218,7 +265,7 @@ async function runAndroid(api: Controller, config: Config, job: Data, preview: b
       await delay(lease.state === "queued" ? 5000 : 3000, signal)
       try {
         const queued = lease.state === "queued"
-        lease = owned(await api.call(queued ? "PUT" : "GET", queued ? `${route}/advance` : route), job.sessionId, leaseId)
+        lease = resourceIdentity(await api.call(queued ? "PUT" : "GET", queued ? `${route}/advance` : route), leaseId)
       } catch (error) {
         signal.throwIfAborted()
         if (!(error instanceof AdapterError && error.retryable)) throw error

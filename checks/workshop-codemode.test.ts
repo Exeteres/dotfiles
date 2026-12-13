@@ -35,12 +35,12 @@ mock.module(processModule, () => ({
     }
     const { command } = JSON.parse(argv[5])
     expect(argv.slice(0, 5)).toEqual(["opencode", "api", "post",
-      command.startsWith("# Workshop Android Preview") ? "/api/shell?location%5Bdirectory%5D=%2Fcheckout" : "/api/session/ses_test/shell", "--data"])
+      command.startsWith("# Workshop Task") ? "/api/session/ses_test/shell" : "/api/shell?location%5Bdirectory%5D=%2Fcheckout", "--data"])
     const path = command.split("'").at(-2)
     expect(path).toEndWith(".request.json")
     launched.push({ command, job: JSON.parse(await readFile(path, "utf8")) })
     await unlink(path)
-    if (launched.length === 2) dispatched.resolve()
+    if (launched.length === 3) dispatched.resolve()
     return { code: 0 }
   },
 }))
@@ -58,6 +58,7 @@ mock.module(new URL("./runtime/index.ts", entry).href, () => ({
       calls.push(operation)
       if (operation === "shell") return { exitCode: 7, stdout: "probe", stderr: "diagnostic" }
       if (operation === "prepare") return { directory: "/selected-checkout", checkoutCwd: "subdir" }
+      if (operation === "create") return { taskId: "a".repeat(32), state: "queued" }
       if (operation === "adb")
         return { exitCode: 0, stdout: "device", stderr: "", truncated: false }
       throw new Error(`Unexpected plugin operation: ${operation}`)
@@ -145,8 +146,12 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
     expect(plain).toContain("not secrets or source mirrors")
     expect(namespace).toEqual(["workshop"])
     expect([...catalog.keys()]).toEqual([
+      "workshop_port_forward",
       "workshop_shell",
       "workshop_task",
+      "workshop_task_resume",
+      "workshop_task_status",
+      "workshop_android_install",
       "workshop_android_adb",
       "workshop_android_preview",
     ])
@@ -163,7 +168,7 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
       { device: "phone", args: ["get-state"] },
       { device: "phone" },
     ]
-    for (const [[id, tool], input] of [...catalog].map(
+    for (const [[id, tool], input] of [...catalog].filter(([id]) => !["workshop_port_forward", "workshop_task_resume", "workshop_task_status", "workshop_android_install"].includes(id)).map(
       (item, index) => [item, inputs[index]] as const,
     )) {
       expect(tool.options.codemode).toBe(true)
@@ -175,6 +180,10 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
         resources: [input.command ?? input.device],
       })
     }
+    await expect(catalog.get("workshop_android_install").execute({ device: "phone", artifactRef: { taskId: "a".repeat(32), path: "out.apk" }, sha256: "b".repeat(64) }, context)).rejects.toBe(rejection)
+    expect(checks.at(-1)).toMatchObject({ action: "workshop_android_adb", resources: ["phone"] })
+    await expect(catalog.get("workshop_port_forward").execute({ remotePort: 8080 }, context)).rejects.toBe(rejection)
+    expect(checks.at(-1)).toMatchObject({ action: "workshop_port_forward", resources: ["127.0.0.1:8080 -> 127.0.0.1:8080 via Workshop worker"] })
     expect(calls).toEqual([])
     allowed = true
     const invoke = async (id: string, input: unknown) =>
@@ -183,6 +192,7 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
     expect(calls).toEqual(["shell"])
     expect(await invoke("workshop_task", inputs[1])).toEqual({
       requestId: expect.any(String),
+      taskId: "a".repeat(32),
       state: "queued",
     })
     expect(await invoke("workshop_android_adb", inputs[2])).toMatchObject({
@@ -193,7 +203,10 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
       state: "opening",
       device: "phone",
     })
-    expect(calls).toEqual(["shell", "prepare", "adb"])
+    await expect(invoke("workshop_port_forward", { remoteHost: "169.254.169.254", remotePort: 80 })).rejects.toThrow(/private IPv4/)
+    expect(await invoke("workshop_port_forward", { remoteHost: "10.130.0.20", remotePort: 8080, localPort: 18080 })).toEqual({ endpoint: "127.0.0.1:18080", state: "queued" })
+    expect(checks.at(-1)).toMatchObject({ resources: ["127.0.0.1:18080 -> 10.130.0.20:8080 via Workshop worker"] })
+    expect(calls).toEqual(["shell", "prepare", "create", "adb"])
     await dispatched.promise
     ended.resolve({ data: { sessionID: "ses_test", shell: { id: "sh_build", command: (launched[0] as { command: string }).command } } })
     await resteered.promise
@@ -204,6 +217,7 @@ test("Workshop exposes four Code Mode tools with stable IDs and checks permissio
     expect(launched).toMatchObject([
       { command: expect.stringMatching(/^# Workshop Task [a-f0-9]{8}\n/), job: { input: inputs[1], directory: "/selected-checkout", checkoutCwd: "subdir" } },
       { command: expect.stringContaining("'preview'"), job: { device: "phone", sessionId: "ses_test" } },
+      { command: expect.stringContaining("'forward'"), job: { remoteHost: "10.130.0.20", remotePort: 8080, localPort: 18080 } },
     ])
   } finally {
     await cleanup?.()

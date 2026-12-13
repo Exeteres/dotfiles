@@ -15,6 +15,12 @@ the captured local checkout or artifact retrieval.
 OpenCode tracks each build as a background shell command in the chat. Android
 previews run separately so leaving a window open does not hold the chat.
 
+Use `workshop.port_forward` to reach a worker-local TCP service from the desktop,
+or set `remoteHost` to a private VPC IPv4 address reachable from the worker.
+It binds only desktop loopback, defaults the local port to the remote port,
+and reports readiness in a native background shell. Stop that shell to close
+the tunnel. It does not keep an idle worker awake or reconnect after a restart.
+
 ## Safe retries
 
 Retry Workshop API requests with their original idempotency key and unchanged
@@ -27,6 +33,19 @@ Resume the existing request/job with its key. A fresh `workshop.task` call
 generates a new key and is not a retry of the original request. Never replace
 the key just to retry. Raw SSH command execution is not idempotency-protected;
 do not replay a command that may already have been dispatched.
+
+Workshop resources are owned by the authenticated account, not by the OpenCode
+session. Use `workshop.task_status(taskId)` from any session under that account.
+Use `workshop.task_resume(requestId)` on the same desktop for an unconfirmed
+submission, an interrupted background runner, or an incomplete artifact download.
+The saved request still uses its original key and payload.
+For direct install, submit the build with `downloadArtifacts: false`, compute the
+workspace-relative APK's SHA-256 on the worker, then call `workshop.android_install`.
+Artifact downloads resume from local partial files and verify SHA-256 before
+publishing. An Android lease ending does not delete the build workspace. There
+is no minimum artifact retention period: remote artifacts remain on the original
+worker and are not guaranteed to survive its replacement. Do not retry an
+ambiguous ADB install blindly; first check the package state on the device.
 
 - Use `/workshop/persistent` for small reusable scripts and assets, not source
   mirrors or bulk output.

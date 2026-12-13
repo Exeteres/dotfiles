@@ -70,11 +70,11 @@ export class Connection {
     return object(JSON.parse((await this.command(["sudo", "-n", "/usr/local/lib/workshop/tasks.py", "control"], { action, ...data }, signal)).toString()))
   }
 
-  async shell(command: string, cwd: string | undefined, seconds: number, signal = this.signal) {
+  async shell(command: string, cwd: string | undefined, seconds: number, signal = this.signal, onDiagnostic?: (chunk: Buffer) => void) {
     const argv = ["timeout", "--kill-after=5s", `${seconds}s`, "/bin/bash", "-c", command]
     const script = (cwd === undefined ? "" : `cd -- ${shellJoin([cwd])} && `) + `exec ${shellJoin(argv)}`
     const { code, output, diagnostic } = await capture([...this.args, script], {
-      signal, timeout: (seconds + 10) * 1000, stderrLimit: 65536, allowFailure: true,
+      signal, timeout: (seconds + 10) * 1000, stderrLimit: 65536, allowFailure: true, onDiagnostic,
     })
     return { exitCode: code, stdout: output.toString(), stderr: diagnostic.toString() }
   }
@@ -84,7 +84,7 @@ export class Connection {
     const args = ["rsync", "--perms", "--checksum", "--secluded-args", "-e", shellJoin(this.args.slice(0, -1))]
     // Group mode bits are the ACL mask for the separately named worker account.
     if (paths === undefined) args.push("--recursive", "--chmod=ug+rwX,o-rwx", "--delete", local + "/", remote)
-    else args.push("--from0", "--files-from=-", `--max-size=${artifactFileLimit}`, remote, local + "/")
+    else args.push("--partial-dir=.workshop-rsync-partial", "--from0", "--files-from=-", `--max-size=${artifactFileLimit}`, remote, local + "/")
     await capture(args, { signal: this.signal, timeout: 600_000, discard: true, input: paths?.map((path) => relative(path) + "\0").join("") })
   }
 }
@@ -168,7 +168,7 @@ export async function connect<T>(config: Config, ssh: Data, signal: AbortSignal,
       "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=2",
       "-i", identity, "-o", `CertificateFile=${certificate}`,
     ]
-    const endpoint = target ? `127.0.0.1:${await loopbackPort()}` : undefined
+    const endpoint = target ? `127.0.0.1:${target.localPort === undefined ? await loopbackPort() : port(target.localPort)}` : undefined
     const forward = target ? ["-L", `${endpoint}:${host(target.privateHost)}:${port(target.port)}`] : []
     const channel = [...common, "-o", "ProxyCommand=false", address]
     signal.throwIfAborted()

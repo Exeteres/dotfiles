@@ -176,33 +176,35 @@ test("worker artifacts use confined, separate local namespaces and reject transp
     await assert.rejects(artifacts({ ...connection, command: async () => Buffer.from("../forged\0") }, workspace, ["**"], destination), /transport path/)
     const rejected = join(parent, "rejected-artifacts")
     await assert.rejects(artifacts({
-      command: async () => Buffer.from("link/result\0"),
+      command: async (argv: string[]) => Buffer.from(argv[0] === "sha256sum" ? `${"a".repeat(64)}  link/result\0` : "link/result\0"),
       sync: async (target: string) => symlink(remote, join(target, "link")),
     }, workspace, ["**"], rejected), /must not traverse symlinks/)
+    assert.equal(await exists(rejected), false)
+    await assert.rejects(artifacts({ ...connection, sync: async (target: string) => {
+      await writeFile(join(target, "result"), "corrupt")
+    } }, workspace, ["result"], rejected), /SHA-256 mismatch/)
     assert.equal(await exists(rejected), false)
     assert.equal(await readFile(join(remote, "result"), "utf8"), "worker")
   } finally { await remove(parent) }
 })
 
-test("ADB deadline releases a queued lease without waiting for release", async () => {
+test("ADB cancellation releases a queued lease without waiting for release", async () => {
   const config = { functionId: "test", organizationId: "test", login: "test" }
-  const lease = { id: "lease", sessionId: "session", state: "queued" }
+  const lease = { id: "a".repeat(32), sessionId: "prior-session", state: "queued" }
   const cleanup = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
   const original = Controller.prototype.call
   Controller.prototype.call = async function (method, route) {
     if (method === "POST") return lease
     assert.equal(method, "DELETE")
-    assert.equal(route, "/leases/lease")
+    assert.equal(route, `/leases/${lease.id}`)
     assert.equal(this.signal, undefined)
     cleanup.resolve()
     await finish.promise
     return { state: "released" }
   }
   try {
-    const result = await android(new Controller("test"), config, { device: "test", key: "key", sessionId: "session", args: ["shell", "true"], timeoutSeconds: 1 }, false, signal, "unused")
-    assert.equal(result.exitCode, 124)
-    assert.equal(result.stderr, "Android ADB timed out while waiting for the Android lease")
+    await assert.rejects(android(new Controller("test"), config, { device: "test", key: "key", sessionId: "session", args: ["shell", "true"], timeoutSeconds: 1 }, false, AbortSignal.timeout(50), "unused"), { name: "TimeoutError" })
     await cleanup.promise
   } finally {
     finish.resolve()
@@ -233,7 +235,7 @@ test("ADB deadline returns during a stalled lease renewal and preserves caller a
   await assert.rejects(cancelled, (error) => error === reason)
 })
 
-test("ADB deadline releases a lease returned after the deadline", async () => {
+test("ADB cancellation releases a lease returned after cancellation", async () => {
   const config = { functionId: "test", organizationId: "test", login: "test" }
   const creation = Promise.withResolvers<{ id: string; sessionId: string; state: string }>()
   const released = Promise.withResolvers<string>()
@@ -246,12 +248,25 @@ test("ADB deadline releases a lease returned after the deadline", async () => {
     return { state: "released" }
   }
   try {
-    const result = await android(new Controller("test"), config, { device: "test", key: "key", sessionId: "session", args: ["shell", "true"], timeoutSeconds: 1 }, false, signal, "unused")
-    assert.equal(result.exitCode, 124)
-    assert.equal(result.stderr, "Android ADB timed out while creating the Android lease")
-    creation.resolve({ id: "late-lease", sessionId: "session", state: "queued" })
-    assert.equal(await released.promise, "/leases/late-lease")
+    await assert.rejects(android(new Controller("test"), config, { device: "test", key: "key", sessionId: "session", args: ["shell", "true"], timeoutSeconds: 1 }, false, AbortSignal.timeout(50), "unused"), { name: "TimeoutError" })
+    const id = "b".repeat(32)
+    creation.resolve({ id, sessionId: "session", state: "queued" })
+    assert.equal(await released.promise, `/leases/${id}`)
   } finally { Controller.prototype.call = original }
+})
+
+test("ADB startup does not consume execution time and stage changes do not reset it", async () => {
+  const result = await withAdbDeadline(1000, signal, async (inner, stage) => {
+    await Bun.sleep(75)
+    assert.equal(inner.aborted, false)
+    stage("running the ADB command")
+    stage("renewing the Android lease")
+    stage("running the ADB command")
+    await new Promise<void>(resolve => inner.addEventListener("abort", () => resolve(), { once: true }))
+    return { exitCode: 0 }
+  }, 50)
+  assert.equal(result.exitCode, 124)
+  assert.match(String(result.stderr), /running the ADB command/)
 })
 
 test("materializes a tracked Prisma schema link without transporting symlinks or ignored files", async () => {

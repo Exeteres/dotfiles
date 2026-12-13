@@ -1,13 +1,21 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join, posix, relative as relativePath, resolve } from "node:path"
-import { AdapterError, object, owned, segment, text, type Config, type Controller, type Data } from "./api.ts"
+import { createReadStream } from "node:fs"
+import { lstat, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises"
+import { isAbsolute, join, posix, relative as relativePath, resolve } from "node:path"
+import { AdapterError, object, resourceIdentity, segment, text, type Config, type Controller, type Data } from "./api.ts"
 import { delay, running, start, stop } from "./process.ts"
 import { checkoutRoot, exists, jobDirectory, relative, remove, snapshot, stateDirectory } from "./source.ts"
 import { artifactFileLimit, connect, type Connection } from "./ssh.ts"
 
 export const terminal = new Set(["succeeded", "failed", "interrupted", "cancelled", "expired", "released"])
 export const outputLimit = 8192
+
+export function buildTimings(task: Data) {
+  const phases = object(task.phaseAt ?? {}), result = object(task.result ?? {})
+  const elapsed = (from: unknown, to: unknown) => typeof from === "number" && typeof to === "number"
+    ? Math.max(0, Math.round((to - from) * 1000)) : null
+  return { queue: elapsed(phases.queued, phases.ready), build: elapsed(result.started, result.finished) }
+}
 
 export function positive(value: unknown) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw new Error("Expected a positive integer")
@@ -70,8 +78,16 @@ export async function create(api: Controller, job: Data, signal: AbortSignal) {
   const local = await jobDirectory(job.key)
   const sourceDigest = await snapshot(text(job.directory), local, signal)
   try {
-    const task = owned(await api.call("POST", "/tasks", { key: job.key, body: { sessionId: job.sessionId, kind: "build", sourceDigest, timeoutSeconds } }), job.sessionId)
-    return { taskId: text(task.id), state: "queued" }
+    const request = { key: job.key, body: { sessionId: job.sessionId, kind: "build", sourceDigest, timeoutSeconds } }
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const task = resourceIdentity(await api.call("POST", "/tasks", request))
+        return { taskId: text(task.id), state: task.state ?? "queued" }
+      } catch (error) {
+        if (!(error instanceof AdapterError && error.retryable) || attempt >= 2) throw error
+        await delay(500 * 2 ** attempt, signal)
+      }
+    }
   } catch (error) {
     if (error instanceof AdapterError && !error.retryable) await remove(local)
     throw error
@@ -132,7 +148,12 @@ function artifactPattern(value: string) {
   return glob
 }
 
-export async function artifacts(connection: Pick<Connection, "command" | "sync">, workspace: string, patterns: string[], destination: string) {
+export async function artifacts(connection: Pick<Connection, "command" | "sync"> & Partial<Pick<Connection, "signal">>, workspace: string, patterns: string[], destination: string) {
+  return locked(`${destination}.lock`, connection.signal ?? new AbortController().signal,
+    () => retrieveArtifacts(connection, workspace, patterns, destination))
+}
+
+async function retrieveArtifacts(connection: Pick<Connection, "command" | "sync">, workspace: string, patterns: string[], destination: string) {
   const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
   const checkout = new Set<string>(), remote = new Set<string>()
   const normalized = [...new Set(patterns.map(artifactPattern))]
@@ -149,8 +170,12 @@ export async function artifacts(connection: Pick<Connection, "command" | "sync">
     }
   }
   if (checkoutPatterns.length) {
-    const output = await connection.command(["find", workspace, "-type", "f", "-printf", "%P\\0"])
-    collect(output, "", (path) => checkoutPatterns.some((glob) => globMatch(path, glob)), checkout)
+    for (const path of checkoutPatterns.filter(path => !/[*?\[]/.test(path))) checkout.add(relative(path))
+    const globs = checkoutPatterns.filter(path => /[*?\[]/.test(path))
+    if (globs.length) {
+      const output = await connection.command(["find", workspace, "-type", "f", "-printf", "%P\\0"])
+      collect(output, "", (path) => globs.some((glob) => globMatch(path, glob)), checkout)
+    }
   }
   for (const pattern of absolutePatterns) {
     const parts = pattern.slice(1).split("/")
@@ -164,10 +189,11 @@ export async function artifacts(connection: Pick<Connection, "command" | "sync">
     collect(output, prefix, (path) => globMatch(`/${path}`, pattern), remote)
   }
   if (!checkout.size && !remote.size) return []
-  const scratch = await mkdtemp(join(dirname(destination), ".artifacts-"))
-  try {
-    const staged = join(scratch, "files")
-    await mkdir(staged, { mode: 0o700 })
+  if (checkout.size + remote.size > 100) throw new Error("Workshop artifact count exceeded")
+  const completed = await exists(destination)
+  const staged = completed ? destination : `${destination}.partial`
+  await mkdir(staged, { mode: 0o700, recursive: true })
+  {
     const listing: string[] = []
     let size = 0
     for (const { paths, root, namespace } of [
@@ -176,8 +202,15 @@ export async function artifacts(connection: Pick<Connection, "command" | "sync">
     ]) {
       if (!paths.size) continue
       const target = join(staged, namespace)
-      if (namespace) await mkdir(target, { mode: 0o700 })
-      await connection.sync(target, root, [...paths])
+      if (namespace) await mkdir(target, { mode: 0o700, recursive: true })
+      const hashes = new Map<string, string>()
+      for (const path of paths) {
+        const output = await connection.command(["sha256sum", "--zero", "--", posix.join(root, path)])
+        const digest = /^([a-f0-9]{64}) /.exec(output.toString())?.[1]
+        if (!digest) throw new Error(`Missing worker SHA-256 for ${path}`)
+        hashes.set(path, digest)
+      }
+      if (!completed) await connection.sync(target, root, [...paths])
       for (const path of paths) {
         let parent = target
         for (const part of path.split("/").slice(0, -1)) {
@@ -186,14 +219,17 @@ export async function artifacts(connection: Pick<Connection, "command" | "sync">
         }
         const info = await lstat(join(target, path)).catch(() => null)
         if (!info?.isFile() || info.size > artifactFileLimit) throw new Error("Requested artifact is missing, changed, or exceeds the 256 MiB per-file limit")
+        const hash = createHash("sha256")
+        for await (const chunk of createReadStream(join(target, path))) hash.update(chunk)
+        if (hash.digest("hex") !== hashes.get(path)) throw new Error(`Artifact SHA-256 mismatch: ${path}`)
         size += info.size
         if (size > 1024 * 1024 * 1024) throw new Error("Workshop artifacts exceed the 1 GiB per-task limit")
         listing.push(join(namespace, path))
       }
     }
-    try { if (!await exists(destination)) await rename(staged, destination) } catch (error) { if (!await exists(destination)) throw error }
+    if (!completed) await rename(staged, destination)
     return listing.map((path) => join(destination, path))
-  } finally { await remove(scratch) }
+  }
 }
 
 async function locked<T>(path: string, signal: AbortSignal, use: () => Promise<T>) {
@@ -248,25 +284,27 @@ export async function step(api: Controller, config: Config, job: Data, signal: A
   const local = await jobDirectory(job.key)
   const workspace = workspacePath(taskId)
   const route = `/tasks/${segment(taskId)}`
-  let task = owned(await api.call("GET", route), job.sessionId, taskId)
-  if (task.state === "queued") task = owned(await api.call("PUT", `${route}/advance`), job.sessionId, taskId)
+  let task = resourceIdentity(await api.call("GET", route), taskId)
+  if (task.state === "queued") task = resourceIdentity(await api.call("PUT", `${route}/advance`), taskId)
   const state = text(task.state), input = object(job.input)
   if (terminal.has(state)) {
     let result = object(task.result ?? {}), retrieved: string[] = [], artifactError: string | null = null
-    const patterns = strings(input.artifacts ?? [])
-    if (task.ssh && task.result) {
+    let transfer: number | null = null
+    const patterns = input.downloadArtifacts === false ? [] : strings(input.artifacts ?? [])
+    if (task.ssh && task.result && (patterns.length || result.stdout === undefined)) {
       await connect(config, object(task.ssh), signal, async (connection) => {
-        result = await connection.task("wait", { id: taskId })
+        if (result.stdout === undefined) result = await connection.task("wait", { id: taskId })
         if (patterns.length) {
+          const began = performance.now()
           try { retrieved = await artifacts(connection, workspace, patterns, local + "-artifacts") } catch (error) {
             signal.throwIfAborted()
             artifactError = (error instanceof Error ? error.message : String(error)).slice(0, 512)
-          }
+          } finally { transfer = Math.round(performance.now() - began) }
         }
       })
     } else if (patterns.length) artifactError = "Worker SSH unavailable for artifact retrieval"
     const stdout = bounded(result.stdout), stderr = bounded(result.stderr)
-    return { taskId, state, exitCode: result.exitCode ?? null, reason: result.reason ?? null, stdout: stdout.text, stderr: stderr.text, truncated: !!result.truncated || stdout.cut || stderr.cut, artifacts: retrieved, artifactError }
+    return { taskId, state, exitCode: result.exitCode ?? null, reason: result.reason ?? task.reason ?? null, stdout: stdout.text, stderr: stderr.text, truncated: !!result.truncated || stdout.cut || stderr.cut, artifacts: retrieved, artifactError, timingsMs: { ...buildTimings(task), artifactRetrieval: transfer } }
   }
   if (task.ssh && (state === "ready" || state === "running")) {
     let observedState = state
