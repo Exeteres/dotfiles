@@ -1,4 +1,4 @@
-{
+{config, ...}: {
   imports = [
     ./hardware.nix
     ./fingerprint.nix
@@ -18,6 +18,14 @@
 
   exeteres.pivyAgent.guid = "3C79FEBBA08048CABF41D4FF82007463";
   exeteres.sshAgentMux.pivy.enable = true;
+
+  sops.secrets.workshop = {
+    sopsFile = ./secrets/workshop.json;
+    format = "binary";
+    owner = "exeteres";
+    mode = "0400";
+  };
+  home-manager.users.exeteres.programs.harness.workshop.configFile = config.sops.secrets.workshop.path;
 
   services.touchegg.enable = true;
 

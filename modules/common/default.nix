@@ -3,7 +3,6 @@
     ./bitwarden-agent
     ./disk.nix
     ./pivy-agent
-    ./workshop
     ./shell.nix
     ./ssh-agent-mux
     ./tpm.nix

@@ -46,9 +46,10 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    opencode = {
-      url = "github:anomalyco/opencode/v2.3.0";
+    harness = {
+      url = "github:Exeteres/harness";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
     };
   };
 
@@ -111,7 +112,6 @@
       exeteres-shell = ./users/exeteres/shell.nix;
       exeteres-minimal = ./users/exeteres/minimal.nix;
       exeteres-workstation = ./users/exeteres/workstation.nix;
-      workshop = ./modules/common/workshop;
 
       secure-boot = {
         imports = [
@@ -122,7 +122,6 @@
       };
 
       workstation = {
-        nixpkgs.overlays = [(import ./modules/desktop/opencode {inherit inputs;})];
         imports = [
           inputs.sops-nix.nixosModules.sops
           inputs.home-manager.nixosModules.home-manager
@@ -131,6 +130,7 @@
         ];
 
         home-manager.sharedModules = [
+          inputs.harness.homeManagerModules.default
           inputs.nix-flatpak.homeManagerModules.nix-flatpak
           inputs.nixvim.homeModules.nixvim
           ./modules/home/workstation.nix
@@ -141,7 +141,10 @@
         imports = [
           (import (privateModule ./modules/desktop/workstation.private.nix) {inherit inputs;})
         ];
-        home-manager.sharedModules = [(privateModule ./modules/home/programs/private.nix)];
+        home-manager.sharedModules = [
+          (import ./modules/home/exetrouter-compat.nix inputs.exetrouter)
+          (privateModule ./modules/home/programs/private.nix)
+        ];
       };
     };
 

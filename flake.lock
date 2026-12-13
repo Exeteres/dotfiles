@@ -59,6 +59,23 @@
         "type": "github"
       }
     },
+    "exetrouter_2": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797094694,
+        "narHash": "sha256-qlrEjrQSw8vusN1njodaDYsaYqePZ5+Ot0yaHU2bJto=",
+        "owner": "mocki-toki",
+        "repo": "exetrouter",
+        "rev": "b2376c2f827e400301d3c6949abd2134d03beb94",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mocki-toki",
+        "ref": "v0.13.0",
+        "repo": "exetrouter",
+        "type": "github"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -111,6 +128,30 @@
       "original": {
         "owner": "numtide",
         "repo": "flake-utils",
+        "type": "github"
+      }
+    },
+    "harness": {
+      "inputs": {
+        "exetrouter": "exetrouter_2",
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797198354,
+        "narHash": "sha256-nHGDLdgTS76apyaF2DB4/spqfcTm/sagx3geF/Tw7Eo=",
+        "owner": "Exeteres",
+        "repo": "harness",
+        "rev": "c5dd5c55a4f4a22188cd7054c79706cbcfdf0c92",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Exeteres",
+        "repo": "harness",
         "type": "github"
       }
     },
@@ -231,27 +272,6 @@
         "type": "github"
       }
     },
-    "opencode": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1794555187,
-        "narHash": "sha256-7vw0TcaFsMN+XbZoU1gwHE1r8ppPPK0CTQqPbVQozT8=",
-        "owner": "anomalyco",
-        "repo": "opencode",
-        "rev": "a6b15d33daf6ab7d35569f6d711fdb630b9f04e7",
-        "type": "github"
-      },
-      "original": {
-        "owner": "anomalyco",
-        "ref": "v2.3.0",
-        "repo": "opencode",
-        "type": "github"
-      }
-    },
     "pre-commit": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -278,13 +298,13 @@
       "inputs": {
         "disko": "disko",
         "exetrouter": "exetrouter",
+        "harness": "harness",
         "home-manager": "home-manager",
         "impermanence": "impermanence",
         "lanzaboote": "lanzaboote",
         "nix-flatpak": "nix-flatpak",
         "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",
-        "opencode": "opencode",
         "sops-nix": "sops-nix",
         "wg-feed": "wg-feed"
       }

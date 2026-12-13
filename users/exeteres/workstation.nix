@@ -1,14 +1,9 @@
-{
-  lib,
-  pkgs,
-  ...
-}: let
+{lib, ...}: let
   githubKey = lib.removeSuffix "\n" (builtins.readFile ./keys/rebecca-github.pub);
-  opencodeDesktop = import ../../modules/home/programs/opencode-desktop-frameless.nix {inherit pkgs;};
 in {
   imports = [./minimal.nix];
 
-  home-manager.users.exeteres = {lib, ...}: {
+  home-manager.users.exeteres = {
     imports = [./firefox];
 
     home.file.".ssh/allowed_signers".text = ''
@@ -28,24 +23,7 @@ in {
       };
     };
 
-    programs.opencode = {
-      enable = true;
-      extraPackages = [pkgs.wl-clipboard];
-    };
-
-    home.packages = [opencodeDesktop];
-
-    # Own the desktop ID so a user-local launcher cannot select an older CLI sidecar.
-    xdg.dataFile."applications/ai.opencode.desktop.desktop".text = ''
-      [Desktop Entry]
-      Type=Application
-      Name=OpenCode
-      Exec=${lib.getExe opencodeDesktop} %U
-      Icon=ai.opencode.desktop
-      Categories=Development;
-      MimeType=x-scheme-handler/opencode;
-      StartupWMClass=OpenCode
-    '';
+    programs.harness.enable = true;
 
     programs.git.settings = {
       user = {
