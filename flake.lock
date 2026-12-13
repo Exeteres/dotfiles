@@ -377,11 +377,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793837585,
-        "narHash": "sha256-3vcy7ylIsJqqLI1gtAua6egnJXqyRweOcFwCvIZg/18=",
+        "lastModified": 1797171705,
+        "narHash": "sha256-L5cctQJxtdgfr3HDKc5azNh+eZUr/OXdp450HwuwSvY=",
         "owner": "Exeteres",
         "repo": "wg-feed",
-        "rev": "68419ba2ebb4661ce947c8fde0edfd070cde7d50",
+        "rev": "3f25dd4adc72a3e9648b9155c42591b95212c2de",
         "type": "github"
       },
       "original": {

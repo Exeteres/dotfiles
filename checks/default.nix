@@ -4,6 +4,7 @@
   pkgs,
 }: {
   rebecca = config.system.build.toplevel;
+  firefox-flatpak = import ./firefox-flatpak.nix {inherit lib pkgs;};
   kernel-module-trust = let
     hasModuleCertificates = config.boot.kernelPackages ? rebuildImage;
     kernel =
