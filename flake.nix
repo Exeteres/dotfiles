@@ -40,15 +40,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    exetrouter = {
-      url = "github:mocki-toki/exetrouter/v0.13.0";
+    exetrouter.follows = "harness/exetrouter";
+
+    harness = {
+      url = "github:Exeteres/harness";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
-    };
-
-    opencode = {
-      url = "github:anomalyco/opencode/v2.3.0";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
@@ -111,7 +108,6 @@
       exeteres-shell = ./users/exeteres/shell.nix;
       exeteres-minimal = ./users/exeteres/minimal.nix;
       exeteres-workstation = ./users/exeteres/workstation.nix;
-      workshop = ./modules/common/workshop;
 
       secure-boot = {
         imports = [
@@ -122,7 +118,6 @@
       };
 
       workstation = {
-        nixpkgs.overlays = [(import ./modules/desktop/opencode {inherit inputs;})];
         imports = [
           inputs.sops-nix.nixosModules.sops
           inputs.home-manager.nixosModules.home-manager
@@ -131,6 +126,7 @@
         ];
 
         home-manager.sharedModules = [
+          inputs.harness.homeManagerModules.default
           inputs.nix-flatpak.homeManagerModules.nix-flatpak
           inputs.nixvim.homeModules.nixvim
           ./modules/home/workstation.nix
