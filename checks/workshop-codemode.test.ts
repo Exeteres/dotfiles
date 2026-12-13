@@ -44,7 +44,10 @@ mock.module(processModule, () => ({
     return { code: 0 }
   },
 }))
-mock.module(new URL("./runtime/index.ts", entry).href, () => ({
+const runtimeModule = new URL("./runtime/index.ts", entry).href
+const { forwardPorts } = await import(runtimeModule)
+mock.module(runtimeModule, () => ({
+  forwardPorts,
   AdapterError: class extends Error {},
   createRuntime: (options: { configPath: string; adb: string }) => {
     if (directory) {
