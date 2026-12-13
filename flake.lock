@@ -45,16 +45,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795425235,
-        "narHash": "sha256-9NaqaPrxHX1HhdSxZlSBUiQpDe5j7Xgi7d7Fvog2pdA=",
-        "owner": "Exeteres",
+        "lastModified": 1797094694,
+        "narHash": "sha256-qlrEjrQSw8vusN1njodaDYsaYqePZ5+Ot0yaHU2bJto=",
+        "owner": "mocki-toki",
         "repo": "exetrouter",
-        "rev": "f2891c2f9e3ac01229ce76690d58b9fb8e12441e",
+        "rev": "b2376c2f827e400301d3c6949abd2134d03beb94",
         "type": "github"
       },
       "original": {
-        "owner": "Exeteres",
-        "ref": "fix/opencode-2-3-compat",
+        "owner": "mocki-toki",
+        "ref": "v0.13.0",
         "repo": "exetrouter",
         "type": "github"
       }

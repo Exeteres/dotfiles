@@ -41,7 +41,7 @@
     };
 
     exetrouter = {
-      url = "github:Exeteres/exetrouter/fix/opencode-2-3-compat";
+      url = "github:mocki-toki/exetrouter/v0.13.0";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
