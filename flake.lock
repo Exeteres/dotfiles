@@ -38,41 +38,26 @@
     "exetrouter": {
       "inputs": {
         "home-manager": [
+          "harness",
           "home-manager"
         ],
         "nixpkgs": [
+          "harness",
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797094694,
-        "narHash": "sha256-qlrEjrQSw8vusN1njodaDYsaYqePZ5+Ot0yaHU2bJto=",
+        "lastModified": 1797199447,
+        "narHash": "sha256-IDaVuoXz9yvRokimuSQEVH/lqjpSmW7dDcVfDe2ltfY=",
         "owner": "mocki-toki",
         "repo": "exetrouter",
-        "rev": "b2376c2f827e400301d3c6949abd2134d03beb94",
+        "rev": "7927907eb0b33da75ea22ba970bdd12f068fff18",
         "type": "github"
       },
       "original": {
         "owner": "mocki-toki",
-        "ref": "v0.13.0",
         "repo": "exetrouter",
-        "type": "github"
-      }
-    },
-    "exetrouter_2": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797094694,
-        "narHash": "sha256-qlrEjrQSw8vusN1njodaDYsaYqePZ5+Ot0yaHU2bJto=",
-        "owner": "mocki-toki",
-        "repo": "exetrouter",
-        "rev": "b2376c2f827e400301d3c6949abd2134d03beb94",
-        "type": "github"
-      },
-      "original": {
-        "owner": "mocki-toki",
-        "ref": "v0.13.0",
-        "repo": "exetrouter",
+        "rev": "7927907eb0b33da75ea22ba970bdd12f068fff18",
         "type": "github"
       }
     },
@@ -133,7 +118,7 @@
     },
     "harness": {
       "inputs": {
-        "exetrouter": "exetrouter_2",
+        "exetrouter": "exetrouter",
         "home-manager": [
           "home-manager"
         ],
@@ -142,11 +127,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797198354,
-        "narHash": "sha256-nHGDLdgTS76apyaF2DB4/spqfcTm/sagx3geF/Tw7Eo=",
+        "lastModified": 1797199885,
+        "narHash": "sha256-AEkKFeTITk4bRyi+lL4vW0kXih92CZJedad7UfCOFsw=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "c5dd5c55a4f4a22188cd7054c79706cbcfdf0c92",
+        "rev": "5e97978922aa33a38827616eb1e238c010e787ee",
         "type": "github"
       },
       "original": {
@@ -297,7 +282,10 @@
     "root": {
       "inputs": {
         "disko": "disko",
-        "exetrouter": "exetrouter",
+        "exetrouter": [
+          "harness",
+          "exetrouter"
+        ],
         "harness": "harness",
         "home-manager": "home-manager",
         "impermanence": "impermanence",

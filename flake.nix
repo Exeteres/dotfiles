@@ -40,11 +40,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    exetrouter = {
-      url = "github:mocki-toki/exetrouter/v0.13.0";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.home-manager.follows = "home-manager";
-    };
+    exetrouter.follows = "harness/exetrouter";
 
     harness = {
       url = "github:Exeteres/harness";
@@ -141,10 +137,7 @@
         imports = [
           (import (privateModule ./modules/desktop/workstation.private.nix) {inherit inputs;})
         ];
-        home-manager.sharedModules = [
-          (import ./modules/home/exetrouter-compat.nix inputs.exetrouter)
-          (privateModule ./modules/home/programs/private.nix)
-        ];
+        home-manager.sharedModules = [(privateModule ./modules/home/programs/private.nix)];
       };
     };
 

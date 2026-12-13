@@ -25,7 +25,10 @@
     owner = "exeteres";
     mode = "0400";
   };
-  home-manager.users.exeteres.programs.harness.workshop.configFile = config.sops.secrets.workshop.path;
+  home-manager.users.exeteres.programs.harness.workshop = {
+    enable = true;
+    configFile = config.sops.secrets.workshop.path;
+  };
 
   services.touchegg.enable = true;
 
