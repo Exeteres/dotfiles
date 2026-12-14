@@ -38,11 +38,12 @@
     enable = true;
     flags = [
       "--listen=127.0.0.1"
+      "--upstream-mode=parallel"
       # DoH stamps include the IP and TLS hostname to avoid bootstrap DNS.
       # Mullvad: https://dns.mullvad.net/dns-query (194.242.2.2)
       "--upstream=sdns://AgAAAAAAAAAACzE5NC4yNDIuMi4yAA9kbnMubXVsbHZhZC5uZXQKL2Rucy1xdWVyeQ"
       # Quad9 unfiltered: https://dns10.quad9.net/dns-query (9.9.9.10)
-      "--fallback=sdns://AgAAAAAAAAAACDkuOS45LjEwAA9kbnMxMC5xdWFkOS5uZXQKL2Rucy1xdWVyeQ"
+      "--upstream=sdns://AgAAAAAAAAAACDkuOS45LjEwAA9kbnMxMC5xdWFkOS5uZXQKL2Rucy1xdWVyeQ"
       "--timeout=4s"
       "--pending-requests-enabled"
       "--cache"
