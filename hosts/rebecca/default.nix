@@ -4,6 +4,7 @@
     ./fingerprint.nix
     ./sops.nix
     ./disk.nix
+    ../../modules/common/workshop
   ];
 
   boot.loader = {
@@ -24,10 +25,6 @@
     format = "binary";
     owner = "exeteres";
     mode = "0400";
-  };
-  home-manager.users.exeteres.programs.harness.workshop = {
-    enable = true;
-    configFile = config.sops.secrets.workshop.path;
   };
 
   services.touchegg.enable = true;

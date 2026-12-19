@@ -127,11 +127,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797341913,
-        "narHash": "sha256-UJ1GopoMUGxO3K/7S87f8nQMNq0Eth6xhGqKeDwxKJ8=",
+        "lastModified": 1797640022,
+        "narHash": "sha256-H6oGX5ePwtdLV8d/I6onN67AGQpOPg9tFXPI11649WA=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "945118b6cbcad7c75a288b22a54e63c8f5c13e83",
+        "rev": "200a4cf8fdb2d2e96bd9bee61300b9c27aacce04",
         "type": "github"
       },
       "original": {
