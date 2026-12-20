@@ -124,14 +124,15 @@
         ],
         "nixpkgs": [
           "nixpkgs"
-        ]
+        ],
+        "openspec": "openspec"
       },
       "locked": {
-        "lastModified": 1797640022,
-        "narHash": "sha256-H6oGX5ePwtdLV8d/I6onN67AGQpOPg9tFXPI11649WA=",
+        "lastModified": 1797799168,
+        "narHash": "sha256-vsYmKVqNSWGW4gqy8k6vMtEtdsXcecSrL1HPoRWGtFw=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "200a4cf8fdb2d2e96bd9bee61300b9c27aacce04",
+        "rev": "c2973ba8c4ae9cda190b41cfafdc80abbaf1e57f",
         "type": "github"
       },
       "original": {
@@ -254,6 +255,28 @@
       "original": {
         "owner": "nix-community",
         "repo": "nixvim",
+        "type": "github"
+      }
+    },
+    "openspec": {
+      "inputs": {
+        "nixpkgs": [
+          "harness",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797109268,
+        "narHash": "sha256-49CxxtsfSjxFrMl/9nCf4aXH/5I7PgTX8/2odLGDKmE=",
+        "owner": "Fission-AI",
+        "repo": "OpenSpec",
+        "rev": "288182470c89874d098609396b98ce129ff4d4ab",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Fission-AI",
+        "ref": "v2.4.1",
+        "repo": "OpenSpec",
         "type": "github"
       }
     },
