@@ -1,23 +1,25 @@
 """One verified OpenSSH master per account. No local or remote task registry."""
 
+import argparse
 import fcntl
 import hashlib
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
+
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
+    NoEncryption,
     PrivateFormat,
     PublicFormat,
-    NoEncryption,
 )
 
 
@@ -37,6 +39,7 @@ def ensure(config):
                     "--data-stdin",
                 ],
                 input=b'{"httpMethod":"POST","path":"/ensure"}',
+                check=False,
                 capture_output=True,
                 timeout=35,
             )
@@ -88,11 +91,11 @@ def start(config, target, ssh, forward=None):
     request = urllib.request.Request(
         "https://organization-manager.api.cloud.yandex.net/organization-manager/v1/sshCertificates:generate",
         data=json.dumps(
-            dict(
-                publicKey=public + " workshop",
-                organizationId=config["organizationId"],
-                osLogin=config["login"],
-            )
+            {
+                "publicKey": public + " workshop",
+                "organizationId": config["organizationId"],
+                "osLogin": config["login"],
+            }
         ).encode(),
         headers={
             "Authorization": "Bearer " + token,
@@ -164,7 +167,10 @@ def connect(config):
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             check = subprocess.run(
-                [*channel, "-O", "check", "workshop"], capture_output=True, timeout=3
+                [*channel, "-O", "check", "workshop"],
+                check=False,
+                capture_output=True,
+                timeout=3,
             )
             if not check.returncode:
                 return channel
@@ -180,55 +186,155 @@ def connect(config):
                     sys.exit("Could not establish verified Workshop SSH connection")
 
 
+WEIGHTS = {"high": 200, "normal": 100, "low": 20}
+# Docker takes v1 shares; runc converts these to cgroup v2 weights.
+SHARES = {"high": 2450, "normal": 1024, "low": 120}
+
+
+def scheduling(args, named):
+    priority = None
+    passive = interactive = False
+    while args:
+        opt = args[0]
+        if opt.startswith("--priority="):
+            priority = opt.partition("=")[2]
+            if priority not in WEIGHTS:
+                sys.exit("Expected --priority=high, normal or low")
+        elif opt == "--passive":
+            if not named:
+                sys.exit(
+                    "Use workshop run --passive NAME or workshop docker-run --passive"
+                )
+            passive = True
+        elif opt == "-i" and not named:
+            interactive = True
+        elif opt == "--":
+            args = args[1:]
+            break
+        else:
+            break
+        args = args[1:]
+    return (
+        args,
+        priority or ("low" if passive else "high" if interactive else "normal"),
+        passive,
+        interactive,
+    )
+
+
+def transfer(upload, source, destination):
+    paths = [source, destination]
+    remote = 1 if upload else 0
+    paths[remote] = "workshop:" + paths[remote].removeprefix("~/")
+    return subprocess.call(
+        [
+            "rsync",
+            "-a",
+            "--no-owner",
+            "--no-group",
+            "--partial-dir=.rsync-partial",
+            "-s",
+            "-e",
+            "workshop ssh",
+            *(["--mkpath"] if upload else []),
+            "--",
+            *paths,
+        ]
+    )
+
+
+def run_options(args):
+    parser = argparse.ArgumentParser(prog="workshop run", allow_abbrev=False)
+    parser.add_argument("--priority", choices=WEIGHTS)
+    parser.add_argument("--passive", action="store_true")
+    parser.add_argument(
+        "--cwd", help="Worker directory, relative to the worker home or absolute"
+    )
+    parser.add_argument(
+        "--upload", nargs=2, action="append", default=[], metavar=("LOCAL", "REMOTE")
+    )
+    parser.add_argument(
+        "--download", nargs=2, action="append", default=[], metavar=("REMOTE", "LOCAL")
+    )
+    parser.add_argument("name")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    opts = parser.parse_args(args)
+    if not opts.command:
+        parser.error("Expected a program")
+    if opts.passive and opts.download:
+        parser.error("Detached services cannot collect output on completion")
+    return opts
+
+
 def main(args):
     if args and args[0] in ("-h", "--help"):
         print(
-            "workshop [command ... | run NAME program ... | wait NAME | rsync-up SRC DEST | rsync-down SRC DEST | forward PORT:HOST:PORT | ssh workshop ...]"
+            "workshop [-i] [--priority=high|normal|low] [command ...]\n"
+            "workshop run [--priority=...] [--passive] [--cwd DIR] [--upload LOCAL REMOTE] [--download REMOTE LOCAL] NAME program ...\n"
+            "workshop docker-run [--priority=...] [--passive] [docker options] IMAGE ...\n"
+            "workshop wait NAME | rsync-up SRC DEST | rsync-down SRC DEST | forward PORT:HOST:PORT | ssh workshop ..."
         )
         return 0
     config = json.loads(Path(os.environ["WORKSHOP_CONFIG"]).read_text())
     action = args[0] if args else ""
+    interactive = False
+    priority = None
+    if action == "run":
+        opts = run_options(args[1:])
+        passive = opts.passive
+        priority = opts.priority or ("low" if passive else "normal")
+        args = [action, opts.name, *opts.command]
+    elif action == "docker-run":
+        rest, priority, passive, _ = scheduling(args[1:], True)
+        if not rest:
+            sys.exit("Expected a Docker image")
+        options = ["docker", "run", f"--cpu-shares={SHARES[priority]}"]
+        if passive:
+            options.append("--detach")
+        command = shlex.join(options)
+        if passive:
+            command += " --cgroup-parent=user-$UID-passive.slice"
+        args = [command + " " + shlex.join(rest)]
+    elif action.startswith("--priority=") or action in ("-i", "--passive", "--"):
+        args, priority, _, interactive = scheduling(args, False)
     if action in ("rsync-up", "rsync-down"):
         if len(args) != 3:
             sys.exit("Expected source and destination")
-        paths = args[1:]
-        index = 1 if action == "rsync-up" else 0
-        paths[index] = "workshop:" + paths[index].removeprefix("~/")
-        os.execvp(
-            "rsync",
-            [
-                "rsync",
-                "-a",
-                "--no-owner",
-                "--no-group",
-                "--partial-dir=.rsync-partial",
-                "-s",
-                "-e",
-                "workshop ssh",
-                "--",
-                *paths,
-            ],
-        )
+        return transfer(action == "rsync-up", *args[1:])
     if action in ("run", "wait"):
         if len(args) < 2 or not re.fullmatch(
             "[a-zA-Z0-9][a-zA-Z0-9_.-]{0,100}", args[1]
         ):
             sys.exit("Expected a unique service name")
         if action == "run":
-            if len(args) < 3:
-                sys.exit("Expected a program")
+            for source, destination in opts.upload:
+                rc = transfer(True, source, destination)
+                if rc:
+                    return rc
             launch = [
                 "systemd-run",
                 "--user",
                 "--quiet",
-                "--remain-after-exit",
-                "--slice=workshop-active.slice",
+                "--collect" if passive else "--remain-after-exit",
+                "--slice=workshop-passive.slice"
+                if passive
+                else "--slice=workshop-active.slice",
+                f"--property=CPUWeight={WEIGHTS[priority]}",
+                f"--property=IOWeight={WEIGHTS[priority]}",
+                "--property=OOMPolicy=kill",
+                "--service-type=exec",
+                "--expand-environment=no",
+                *(
+                    ["--working-directory=" + opts.cwd.removeprefix("~/")]
+                    if opts.cwd
+                    else []
+                ),
                 "--unit=" + args[1],
                 "--",
                 *args[2:],
             ]
             rc = subprocess.call([*connect(config), "workshop", shlex.join(launch)])
-            if rc:
+            if rc or passive:
                 if rc == 255:
                     print(
                         "Launch uncertain. Use workshop wait " + args[1],
@@ -236,6 +342,7 @@ def main(args):
                     )
                 return rc
         args = ["workshop-wait", args[1]]
+        priority = None
     for attempt in range(4):
         if action == "forward":
             if len(args) != 2 or not re.fullmatch(r"\d+:[a-zA-Z0-9.-]+:\d+", args[1]):
@@ -254,7 +361,23 @@ def main(args):
                     sys.exit("Expected workshop host")
                 os.execvp("ssh", [*ssh, *args[1:]])
             command = args if len(args) <= 1 else [shlex.join(args)]
+            if interactive:
+                ssh = [*ssh, "-t"]
+            if priority:
+                command = [
+                    f"WORKSHOP_PRIORITY={priority} "
+                    + (command[0] if command else "exec bash -l")
+                ]
             rc = subprocess.call([*ssh, "workshop", *command])
+        if action == "run" and rc == 0:
+            for source, destination in opts.download:
+                result = transfer(False, source, destination)
+                if result:
+                    print(
+                        "Service succeeded; retry only the transfer with workshop rsync-down",
+                        file=sys.stderr,
+                    )
+                    return result
         if rc != 255 or action not in ("wait", "run", "forward"):
             return rc
         time.sleep(2)
