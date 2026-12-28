@@ -1,10 +1,13 @@
-{config, ...}: {
+{
+  config,
+  pkgs,
+  ...
+}: {
   imports = [
     ./hardware.nix
     ./fingerprint.nix
     ./sops.nix
     ./disk.nix
-    ../../modules/common/workshop
   ];
 
   boot.loader = {
@@ -25,6 +28,15 @@
     format = "binary";
     owner = "exeteres";
     mode = "0400";
+  };
+
+  home-manager.users.exeteres = {
+    programs.harness.workshop = {
+      enable = true;
+      requestBucket = "workshop-rpc-b1g5fd72m0m9pk5h31bm";
+      configFile = config.sops.secrets.workshop.path;
+    };
+    home.packages = [pkgs.rsync pkgs.scrcpy];
   };
 
   services.touchegg.enable = true;

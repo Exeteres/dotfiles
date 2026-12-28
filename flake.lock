@@ -38,26 +38,24 @@
     "exetrouter": {
       "inputs": {
         "home-manager": [
-          "harness",
           "home-manager"
         ],
         "nixpkgs": [
-          "harness",
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797199447,
-        "narHash": "sha256-IDaVuoXz9yvRokimuSQEVH/lqjpSmW7dDcVfDe2ltfY=",
-        "owner": "mocki-toki",
+        "lastModified": 1798282369,
+        "narHash": "sha256-097C0Qz/s5tLj9CUW2EyH4Bs5JqMNhKXZ597TIcJHw4=",
+        "owner": "Exeteres",
         "repo": "exetrouter",
-        "rev": "7927907eb0b33da75ea22ba970bdd12f068fff18",
+        "rev": "4f5aeaf0839e27175f5c6be865d40fa89ccc0704",
         "type": "github"
       },
       "original": {
-        "owner": "mocki-toki",
+        "owner": "Exeteres",
         "repo": "exetrouter",
-        "rev": "7927907eb0b33da75ea22ba970bdd12f068fff18",
+        "rev": "4f5aeaf0839e27175f5c6be865d40fa89ccc0704",
         "type": "github"
       }
     },
@@ -128,11 +126,11 @@
         "openspec": "openspec"
       },
       "locked": {
-        "lastModified": 1797799168,
-        "narHash": "sha256-vsYmKVqNSWGW4gqy8k6vMtEtdsXcecSrL1HPoRWGtFw=",
+        "lastModified": 1798482104,
+        "narHash": "sha256-IV02pvhv11/KOv4Hnz37wHd7KvjHqgYWZw2Av0R8q7c=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "c2973ba8c4ae9cda190b41cfafdc80abbaf1e57f",
+        "rev": "d4b9fb5b9bf46c84f118a31e11978581ddbb408d",
         "type": "github"
       },
       "original": {
