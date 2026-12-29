@@ -44,7 +44,7 @@
 
     harness = {
       url = "github:Exeteres/harness";
-      inputs.exetrouter.url = "github:Exeteres/exetrouter/4f5aeaf0839e27175f5c6be865d40fa89ccc0704";
+      inputs.exetrouter.url = "github:Exeteres/exetrouter/9cafdb4cf1d711d2fb7e852f077922f5dbe17bde";
       inputs.exetrouter.inputs.nixpkgs.follows = "nixpkgs";
       inputs.exetrouter.inputs.home-manager.follows = "home-manager";
       inputs.nixpkgs.follows = "nixpkgs";

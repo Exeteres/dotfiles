@@ -45,17 +45,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798282369,
-        "narHash": "sha256-097C0Qz/s5tLj9CUW2EyH4Bs5JqMNhKXZ597TIcJHw4=",
+        "lastModified": 1798486557,
+        "narHash": "sha256-aZ52wUHWAcJ1ewPzspMwKqzBJD5+WVgWS0THwZVc4iw=",
         "owner": "Exeteres",
         "repo": "exetrouter",
-        "rev": "4f5aeaf0839e27175f5c6be865d40fa89ccc0704",
+        "rev": "9cafdb4cf1d711d2fb7e852f077922f5dbe17bde",
         "type": "github"
       },
       "original": {
         "owner": "Exeteres",
         "repo": "exetrouter",
-        "rev": "4f5aeaf0839e27175f5c6be865d40fa89ccc0704",
+        "rev": "9cafdb4cf1d711d2fb7e852f077922f5dbe17bde",
         "type": "github"
       }
     },
@@ -126,11 +126,11 @@
         "openspec": "openspec"
       },
       "locked": {
-        "lastModified": 1798482104,
-        "narHash": "sha256-IV02pvhv11/KOv4Hnz37wHd7KvjHqgYWZw2Av0R8q7c=",
+        "lastModified": 1798557949,
+        "narHash": "sha256-Ostes03rxjXyhdlwl+alnKNndTp7DI1aloAroWk5o3k=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "d4b9fb5b9bf46c84f118a31e11978581ddbb408d",
+        "rev": "33f0d9833603e1f7af4ea9b52650ba7a3488d9fb",
         "type": "github"
       },
       "original": {
