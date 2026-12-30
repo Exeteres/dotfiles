@@ -126,11 +126,11 @@
         "openspec": "openspec"
       },
       "locked": {
-        "lastModified": 1798557949,
-        "narHash": "sha256-Ostes03rxjXyhdlwl+alnKNndTp7DI1aloAroWk5o3k=",
+        "lastModified": 1798665621,
+        "narHash": "sha256-TdAnEQqsByRfrFciYqkhDo19R7ZCxMjblC1JR0skNBk=",
         "owner": "Exeteres",
         "repo": "harness",
-        "rev": "33f0d9833603e1f7af4ea9b52650ba7a3488d9fb",
+        "rev": "acacb0e3195028c79e8d1535d382ba5de1c816ee",
         "type": "github"
       },
       "original": {
